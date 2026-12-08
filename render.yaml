@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: spotivet-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      # Sube tu cookies.txt como Secret File en Render; queda en /etc/secrets.
+      - key: COOKIES_PATH
+        value: /etc/secrets/cookies.txt

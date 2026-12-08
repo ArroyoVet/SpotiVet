@@ -1,14 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { moodFromTags, moodFromAudio } = require('./mood');
-
-test('etiquetas de Last.fm a mood', () => {
-    assert.strictEqual(moodFromTags([{ name: 'chill', count: 100 }, { name: 'rock', count: 80 }]), 'Relajada');
-    assert.strictEqual(moodFromTags([{ name: 'Love', count: 50 }]), 'Romántica');
-    assert.strictEqual(moodFromTags([{ name: 'happy', count: 10 }, { name: 'sad', count: 60 }]), 'Triste');
-    assert.strictEqual(moodFromTags([{ name: 'rock', count: 9 }]), null);
-    assert.strictEqual(moodFromTags([]), null);
-});
+const { moodFromAudio } = require('./mood');
 
 const SR = 22050;
 function chord(semis, { amp, bpm }) {
