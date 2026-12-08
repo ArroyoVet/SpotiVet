@@ -10,7 +10,7 @@ function createAudioCache(dir, download) {
         const file = path.join(dir, `${id}.m4a`);
         if (fs.existsSync(file)) return Promise.resolve(file);
         if (!pending.has(id)) {
-            const tmp = `${file}.part`;
+            const tmp = `${file}.dl`; // no ".part": yt-dlp lo quita y renombra el archivo él mismo
             const job = download(id, tmp)
                 .then(() => { fs.renameSync(tmp, file); return file; })
                 .catch(err => { fs.rmSync(tmp, { force: true }); throw err; })
