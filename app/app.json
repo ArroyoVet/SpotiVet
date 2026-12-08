@@ -17,7 +17,12 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.arroyovet.spotivet"
+      "package": "com.arroyovet.spotivet",
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -26,7 +31,9 @@
       [
         "expo-audio",
         {
-          "enableBackgroundPlayback": true
+          "enableBackgroundPlayback": true,
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "expo-asset",
@@ -34,6 +41,17 @@
       "expo-font"
     ],
     "scheme": "spotivet",
-    "backgroundColor": "#000000"
+    "backgroundColor": "#000000",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f0cb3d01-486f-49ff-9b0e-f791f7a46851"
+      }
+    },
+    "owner": "arroyovet"
   }
 }
