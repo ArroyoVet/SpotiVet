@@ -19,7 +19,8 @@ export const F = {
   bold: 'Figtree_700Bold',
 };
 
-export const MOODS = ['Relajada', 'Feliz', 'Triste', 'Energética', 'Romántica', 'Fiesta', 'Nostálgica', 'Concentración', 'Enojo'];
+// Los que el servidor puede deducir del audio (ritmo, energía, mayor/menor).
+export const MOODS = ['Relajada', 'Feliz', 'Triste', 'Energética'];
 
 // Texto con la fuente y el color de la app.
 export function T({ w = 'regular', size = 15, color = C.text, style, ...props }) {

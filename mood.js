@@ -1,28 +1,5 @@
 const { fft } = require('./tuning');
 
-// Etiquetas comunes de Last.fm agrupadas por mood (en minúsculas).
-const TAGS = {
-    'Feliz': ['happy', 'feel good', 'feelgood', 'cheerful', 'fun', 'uplifting', 'joyful', 'summer'],
-    'Triste': ['sad', 'melancholy', 'melancholic', 'depressing', 'heartbreak', 'emotional', 'sad songs'],
-    'Relajada': ['chill', 'chillout', 'relax', 'relaxing', 'mellow', 'calm', 'ambient', 'soft', 'chill out'],
-    'Energética': ['energetic', 'upbeat', 'workout', 'powerful', 'epic', 'gym', 'motivation'],
-    'Romántica': ['love', 'romantic', 'love songs', 'romance', 'sensual', 'love song'],
-    'Fiesta': ['party', 'dance', 'club', 'reggaeton', 'party music', 'dancefloor'],
-    'Nostálgica': ['nostalgic', 'nostalgia', 'oldies', 'memories', 'classic'],
-    'Concentración': ['study', 'focus', 'instrumental', 'concentration', 'lo-fi', 'lofi', 'piano'],
-    'Enojo': ['angry', 'aggressive', 'rage', 'anger', 'hate'],
-};
-
-function moodFromTags(tags) {
-    const score = {};
-    for (const { name, count } of tags) {
-        const tag = String(name).toLowerCase().trim();
-        for (const [mood, list] of Object.entries(TAGS)) if (list.includes(tag)) score[mood] = (score[mood] || 0) + Number(count);
-    }
-    const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
-    return best ? best[0] : null;
-}
-
 // Perfiles de Krumhansl-Kessler (Do = índice 0).
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
@@ -90,4 +67,4 @@ function moodFromAudio(samples, sr) {
     return loud ? 'Energética' : 'Relajada';
 }
 
-module.exports = { moodFromTags, moodFromAudio };
+module.exports = { moodFromAudio };

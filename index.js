@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { analyzeTuning } = require('./tuning');
-const { moodFromTags, moodFromAudio } = require('./mood');
+const { moodFromAudio } = require('./mood');
 const { createAudioCache } = require('./audioCache');
 
 const YTDLP = path.join(__dirname, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
@@ -139,18 +139,6 @@ app.get('/cover', async (req, res) => {
 const ANALYSIS_FILE = path.join(CACHE, 'analysis.json');
 const analyses = fs.existsSync(ANALYSIS_FILE) ? JSON.parse(fs.readFileSync(ANALYSIS_FILE, 'utf8')) : {};
 
-async function lastfmMood(title, artist) {
-    if (!process.env.LASTFM_API_KEY || !title) return null;
-    try {
-        const { data } = await axios.get('https://ws.audioscrobbler.com/2.0/', {
-            params: { method: 'track.gettoptags', track: cleanTitle(title), artist, autocorrect: 1, api_key: process.env.LASTFM_API_KEY, format: 'json' }
-        });
-        return moodFromTags(data.toptags?.tag || []);
-    } catch (err) {
-        return null;
-    }
-}
-
 app.get('/analysis/:id', async (req, res) => {
     const { id } = req.params;
     if (!isVideoId(id)) return res.status(400).json({ error: 'ID inválido' });
@@ -161,8 +149,7 @@ app.get('/analysis/:id', async (req, res) => {
         let samples = await decode(file, 30, SR);
         if (samples.length < SR * 5) samples = await decode(file, 0, SR); // canción corta
         if (samples.length < SR * 5) return res.status(502).json({ error: 'Audio demasiado corto' });
-        const tagMood = await lastfmMood(req.query.title, req.query.artist || '');
-        const result = { ...analyzeTuning(samples, SR), mood: tagMood || moodFromAudio(samples, SR), moodSource: tagMood ? 'lastfm' : 'audio' };
+        const result = { ...analyzeTuning(samples, SR), mood: moodFromAudio(samples, SR) };
         analyses[id] = result;
         fs.writeFileSync(ANALYSIS_FILE, JSON.stringify(analyses));
         res.json(result);
