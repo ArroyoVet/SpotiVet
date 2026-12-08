@@ -6,10 +6,10 @@ npm install
 npm start          # puerto 3000 (o $PORT)
 npm test           # pruebas del análisis de afinación
 ```
-Rutas: `/search?q=`, `/audio/:id`, `/cover?title=&artist=`, `/lyrics?title=&artist=`, `/tuning/:id`.
+Rutas: `/search?q=`, `/audio/:id` (con rangos), `/cover?title=&artist=`, `/lyrics?title=&artist=`, `/analysis/:id?title=&artist=`.
 
 - Descarga `yt-dlp` solo al arrancar. YouTube bloquea IPs de servidores: pon un `cookies.txt` exportado de tu navegador junto a `index.js` (o en `COOKIES_PATH`). **Nunca lo subas al repo.**
-- `/tuning/:id` analiza 90 s de audio y devuelve `{ referenceHz, tuning: '432' | '440' | 'otra' }`.
+- `/analysis/:id` devuelve `{ referenceHz, tuning, mood, moodSource }`. El mood usa Last.fm si defines `LASTFM_API_KEY`; si no, lo estima del audio. El audio y los análisis se guardan en `cache/` (o `CACHE_DIR`).
 
 ## App (`app/`, Expo SDK 58)
 ```
