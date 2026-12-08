@@ -21,7 +21,12 @@ const CACHE = process.env.CACHE_DIR || path.join(__dirname, 'cache');
 const audioCache = createAudioCache(CACHE, async (id, tmp) => {
     await ytdlpReady;
     const args = ['-f', 'bestaudio[ext=m4a]/bestaudio', '-o', tmp, '--no-part', '--no-playlist', '--quiet'];
-    if (fs.existsSync(COOKIES)) args.push('--cookies', COOKIES);
+    if (fs.existsSync(COOKIES)) {
+        // yt-dlp reescribe el archivo de cookies; el Secret File de Render es de solo lectura.
+        const copy = path.join(CACHE, 'cookies.txt');
+        if (!fs.existsSync(copy)) fs.copyFileSync(COOKIES, copy);
+        args.push('--cookies', copy);
+    }
     await new Promise((resolve, reject) => {
         const proc = spawn(YTDLP, [...args, '--', id]);
         proc.stderr.on('data', d => console.error(`[yt-dlp ${id}] ${d}`));
