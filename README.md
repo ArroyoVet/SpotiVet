@@ -22,3 +22,9 @@ npx eas-cli@latest build --profile development --platform android   # instala el
 EXPO_PUBLIC_API_URL=https://tu-backend npx expo start --dev-client
 ```
 Pruebas: `node --test app/src/lib/*.test.mjs`.
+
+## Desplegar el backend en Render
+
+1. En render.com: New → Blueprint → elige este repo (usa `render.yaml` y el `Dockerfile`).
+2. En el servicio: Environment → Secret Files → sube `cookies.txt` (YouTube suele bloquear servidores sin cookies).
+3. La URL queda como `https://<nombre>.onrender.com`. En el plan gratis el servicio se duerme tras 15 min; el primer pedido tarda ~50 s.
