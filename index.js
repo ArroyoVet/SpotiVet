@@ -8,6 +8,8 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { analyzeTuning } = require('./tuning');
+const { moodFromTags, moodFromAudio } = require('./mood');
+const { createAudioCache } = require('./audioCache');
 
 const YTDLP = path.join(__dirname, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 const COOKIES = process.env.COOKIES_PATH || path.join(__dirname, 'cookies.txt');
@@ -15,13 +17,31 @@ const ytdlpReady = fs.existsSync(YTDLP) ? Promise.resolve() : YTDlpWrap.download
 ytdlpReady.catch(e => console.error('[yt-dlp] no se pudo descargar el binario:', e.message || e.statusCode));
 const isVideoId = id => /^[\w-]{11}$/.test(id); // evita inyectar argumentos a yt-dlp
 
-async function audioStream(id, format = 'bestaudio[ext=m4a]/bestaudio') {
+const CACHE = process.env.CACHE_DIR || path.join(__dirname, 'cache');
+const audioCache = createAudioCache(CACHE, async (id, tmp) => {
     await ytdlpReady;
-    const args = ['-f', format, '-o', '-', '--no-playlist', '--quiet'];
+    const args = ['-f', 'bestaudio[ext=m4a]/bestaudio', '-o', tmp, '--no-part', '--no-playlist', '--quiet'];
     if (fs.existsSync(COOKIES)) args.push('--cookies', COOKIES);
-    const proc = spawn(YTDLP, [...args, '--', id]);
-    proc.stderr.on('data', d => console.error(`[yt-dlp ${id}] ${d}`));
-    return proc;
+    await new Promise((resolve, reject) => {
+        const proc = spawn(YTDLP, [...args, '--', id]);
+        proc.stderr.on('data', d => console.error(`[yt-dlp ${id}] ${d}`));
+        proc.on('error', reject);
+        proc.on('close', code => (code === 0 && fs.existsSync(tmp) ? resolve() : reject(new Error(`yt-dlp salió con ${code}`))));
+    });
+});
+
+// Decodifica a PCM mono float32: 90 s desde el segundo `ss` (salta intros).
+function decode(file, ss, sr) {
+    return new Promise((resolve, reject) => {
+        const ff = spawn(ffmpegPath, ['-ss', String(ss), '-i', file, '-t', '90', '-ac', '1', '-ar', String(sr), '-f', 'f32le', 'pipe:1']);
+        const chunks = [];
+        ff.stdout.on('data', c => chunks.push(c));
+        ff.on('error', reject);
+        ff.on('close', () => {
+            const buf = Buffer.concat(chunks);
+            resolve(new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length - buf.length % 4)));
+        });
+    });
 }
 
 const cleanTitle = t => t.replace(/\(.*?\)|\[.*?\]|official|video|audio|lyrics?/gi, '').trim();
@@ -85,15 +105,15 @@ app.get('/lyrics', async (req, res) => {
     }
 });
 
-// --- AUDIO (streaming y descarga offline) ---
+// --- AUDIO (streaming con rangos y descarga offline) ---
 app.get('/audio/:id', async (req, res) => {
     const { id } = req.params;
     if (!isVideoId(id)) return res.status(400).json({ error: 'ID inválido' });
-    const proc = await audioStream(id);
-    res.set('Content-Type', 'audio/mp4');
-    proc.stdout.pipe(res);
-    proc.on('close', code => { if (code && !res.headersSent) res.status(502).end(); });
-    req.on('close', () => proc.kill());
+    try {
+        res.sendFile(await audioCache.ensure(id), { headers: { 'Content-Type': 'audio/mp4' } });
+    } catch (err) {
+        res.status(502).json({ error: 'No se pudo obtener el audio' });
+    }
 });
 
 // --- COVER OFICIAL (iTunes Search API) ---
@@ -115,29 +135,40 @@ app.get('/cover', async (req, res) => {
     }
 });
 
-// --- AFINACIÓN (432 / 440 Hz) ---
-const tuningCache = new Map(); // shortcut: en memoria, se pierde al reiniciar; pasar a BD si importa
-app.get('/tuning/:id', async (req, res) => {
+// --- ANÁLISIS: afinación (432 / 440 Hz) y mood ---
+const ANALYSIS_FILE = path.join(CACHE, 'analysis.json');
+const analyses = fs.existsSync(ANALYSIS_FILE) ? JSON.parse(fs.readFileSync(ANALYSIS_FILE, 'utf8')) : {};
+
+async function lastfmMood(title, artist) {
+    if (!process.env.LASTFM_API_KEY || !title) return null;
+    try {
+        const { data } = await axios.get('https://ws.audioscrobbler.com/2.0/', {
+            params: { method: 'track.gettoptags', track: cleanTitle(title), artist, autocorrect: 1, api_key: process.env.LASTFM_API_KEY, format: 'json' }
+        });
+        return moodFromTags(data.toptags?.tag || []);
+    } catch (err) {
+        return null;
+    }
+}
+
+app.get('/analysis/:id', async (req, res) => {
     const { id } = req.params;
     if (!isVideoId(id)) return res.status(400).json({ error: 'ID inválido' });
-    if (tuningCache.has(id)) return res.json(tuningCache.get(id));
+    if (analyses[id]) return res.json(analyses[id]);
     const SR = 22050;
-    const yt = await audioStream(id, 'bestaudio[ext=webm]/bestaudio'); // webm se decodifica bien desde un pipe
-    // Solo 90 s desde el segundo 30 para no analizar intros.
-    const ff = spawn(ffmpegPath, ['-ss', '30', '-i', 'pipe:0', '-t', '90', '-ac', '1', '-ar', String(SR), '-f', 'f32le', 'pipe:1']);
-    yt.stdout.pipe(ff.stdin);
-    ff.stdin.on('error', () => {}); // ffmpeg cierra stdin al llegar a -t
-    const chunks = [];
-    ff.stdout.on('data', c => chunks.push(c));
-    ff.on('close', () => {
-        yt.kill();
-        const buf = Buffer.concat(chunks);
-        if (buf.length < SR * 4 * 5) return res.status(502).json({ error: 'No se pudo obtener el audio' });
-        const samples = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length - buf.length % 4));
-        const result = analyzeTuning(samples, SR);
-        tuningCache.set(id, result);
+    try {
+        const file = await audioCache.ensure(id);
+        let samples = await decode(file, 30, SR);
+        if (samples.length < SR * 5) samples = await decode(file, 0, SR); // canción corta
+        if (samples.length < SR * 5) return res.status(502).json({ error: 'Audio demasiado corto' });
+        const tagMood = await lastfmMood(req.query.title, req.query.artist || '');
+        const result = { ...analyzeTuning(samples, SR), mood: tagMood || moodFromAudio(samples, SR), moodSource: tagMood ? 'lastfm' : 'audio' };
+        analyses[id] = result;
+        fs.writeFileSync(ANALYSIS_FILE, JSON.stringify(analyses));
         res.json(result);
-    });
+    } catch (err) {
+        res.status(502).json({ error: 'No se pudo obtener el audio' });
+    }
 });
 
 const PORT = process.env.PORT || 3000;

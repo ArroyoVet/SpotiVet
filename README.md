@@ -6,16 +6,19 @@ npm install
 npm start          # puerto 3000 (o $PORT)
 npm test           # pruebas del análisis de afinación
 ```
-Rutas: `/search?q=`, `/audio/:id`, `/cover?title=&artist=`, `/lyrics?title=&artist=`, `/tuning/:id`.
+Rutas: `/search?q=`, `/audio/:id` (con rangos), `/cover?title=&artist=`, `/lyrics?title=&artist=`, `/analysis/:id?title=&artist=`.
 
 - Descarga `yt-dlp` solo al arrancar. YouTube bloquea IPs de servidores: pon un `cookies.txt` exportado de tu navegador junto a `index.js` (o en `COOKIES_PATH`). **Nunca lo subas al repo.**
-- `/tuning/:id` analiza 90 s de audio y devuelve `{ referenceHz, tuning: '432' | '440' | 'otra' }`.
+- `/analysis/:id` devuelve `{ referenceHz, tuning, mood, moodSource }`. El mood usa Last.fm si defines `LASTFM_API_KEY`; si no, lo estima del audio. El audio y los análisis se guardan en `cache/` (o `CACHE_DIR`).
 
 ## App (`app/`, Expo SDK 58)
+Pestañas: Inicio (moods), Buscar, Biblioteca (Me gusta, Descargadas, listas) y Vet. Reproductor a pantalla completa, letra sincronizada y fondo borroso del cover (se activa o desactiva desde el reproductor).
+
+El segundo plano y los controles de la pantalla de bloqueo **no funcionan en Expo Go**: hace falta una versión de prueba instalada en el teléfono.
 ```
 cd app
 npm install
-EXPO_PUBLIC_API_URL=https://tu-backend npx expo start
+npx eas-cli@latest build --profile development --platform android   # instala el APK que genera en tu teléfono
+EXPO_PUBLIC_API_URL=https://tu-backend npx expo start --dev-client
 ```
-- Búsqueda, cover oficial (iTunes), letra sincronizada (LRCLIB), descarga offline.
-- Modo vet: elige especie → pop-up con afinación recomendada y estudio citado; las canciones se ordenan por afinación analizada.
+Pruebas: `node --test app/src/lib/*.test.mjs`.

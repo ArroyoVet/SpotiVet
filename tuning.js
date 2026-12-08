@@ -55,4 +55,4 @@ function analyzeTuning(samples, sampleRate, size = 8192) {
     return { referenceHz, tuning };
 }
 
-module.exports = { analyzeTuning };
+module.exports = { analyzeTuning, fft };
