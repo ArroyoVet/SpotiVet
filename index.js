@@ -10,6 +10,7 @@ const path = require('path');
 const { analyzeTuning } = require('./tuning');
 const { moodFromAudio } = require('./mood');
 const { createAudioCache } = require('./audioCache');
+const { alignOffset } = require('./sync');
 
 const YTDLP = path.join(__dirname, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 const COOKIES = process.env.COOKIES_PATH || path.join(__dirname, 'cookies.txt');
@@ -35,10 +36,11 @@ const audioCache = createAudioCache(CACHE, async (id, tmp) => {
     });
 });
 
-// Decodifica a PCM mono float32: 90 s desde el segundo `ss` (salta intros).
-function decode(file, ss, sr) {
+// Decodifica a PCM mono float32: `t` segundos (null = hasta el final) desde el segundo `ss`.
+function decode(file, ss, sr, t = 90) {
     return new Promise((resolve, reject) => {
-        const ff = spawn(ffmpegPath, ['-ss', String(ss), '-i', file, '-t', '90', '-ac', '1', '-ar', String(sr), '-f', 'f32le', 'pipe:1']);
+        const len = t ? ['-t', String(t)] : [];
+        const ff = spawn(ffmpegPath, ['-ss', String(ss), '-i', file, ...len, '-ac', '1', '-ar', String(sr), '-f', 'f32le', 'pipe:1']);
         const chunks = [];
         ff.stdout.on('data', c => chunks.push(c));
         ff.on('error', reject);
@@ -93,18 +95,46 @@ app.get('/search', async (req, res) => {
 });
 
 // --- LETRAS ---
+// La letra sincronizada está cronometrada para la versión de estudio. Si el video dura distinto
+// (intro, outro), se busca la versión oficial y se comparan sus subidas de volumen para medir el desfase.
+const LYRICS_FILE = path.join(CACHE, 'lyrics.json');
+const lyricsCache = fs.existsSync(LYRICS_FILE) ? JSON.parse(fs.readFileSync(LYRICS_FILE, 'utf8')) : {};
+const toSeconds = d => d.split(':').reduce((a, x) => a * 60 + +x, 0);
+
+async function officialId(title, artist, seconds, skip) {
+    const r = await YouTubeSearchApi.GetListByKeyword(`${artist} ${title} audio`, false, 10);
+    return r.items.find(i => i.type === 'video' && i.id !== skip && i.length?.simpleText
+        && Math.abs(toSeconds(i.length.simpleText) - seconds) <= 2)?.id;
+}
+
 app.get('/lyrics', async (req, res) => {
     try {
-        const { title, artist } = req.query;
-        const response = await axios.get('https://lrclib.net/api/search', {
+        const { title, artist, id } = req.query;
+        const vid = isVideoId(id || '') ? id : null;
+        if (vid && lyricsCache[vid]) return res.json(lyricsCache[vid]);
+        const { data } = await axios.get('https://lrclib.net/api/search', {
             params: { q: `${cleanTitle(title)} ${artist}` }
         });
-        const match = response.data.find(m => m.syncedLyrics) || response.data[0];
-        if (match) {
-            res.json({ lyrics: match.syncedLyrics || match.plainLyrics });
-        } else {
-            res.status(404).json({ error: 'Letra no encontrada' });
+        const synced = data.filter(m => m.syncedLyrics);
+        if (!synced.length || !vid) {
+            const m = synced[0] || data[0];
+            return m ? res.json({ lyrics: m.syncedLyrics || m.plainLyrics, offset: 0 }) : res.status(404).json({ error: 'Letra no encontrada' });
         }
+        const SR = 4000;
+        const video = await decode(await audioCache.ensure(vid), 0, SR, null);
+        const seconds = video.length / SR;
+        // Entre versiones de la misma letra, la de duración más parecida al audio.
+        const match = synced.reduce((a, b) => (Math.abs(b.duration - seconds) < Math.abs(a.duration - seconds) ? b : a));
+        let offset = 0, sure = true;
+        if (Math.abs(seconds - match.duration) > 1.5) {
+            try {
+                const off = await officialId(cleanTitle(title), artist, match.duration, vid);
+                if (off) offset = alignOffset(video, await decode(await audioCache.ensure(off), 0, SR, null), SR);
+            } catch (e) { sure = false; } // no se guarda: se reintenta la próxima vez
+        }
+        const result = { lyrics: match.syncedLyrics, offset };
+        if (sure) { lyricsCache[vid] = result; fs.writeFileSync(LYRICS_FILE, JSON.stringify(lyricsCache)); }
+        res.json(result);
     } catch (err) {
         res.status(500).json({ error: 'Error obteniendo letra' });
     }
