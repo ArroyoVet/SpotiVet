@@ -7,15 +7,15 @@ import { C, T } from '../lib/theme';
 import { usePlayer } from '../lib/player';
 import { useLibrary } from '../lib/library';
 import { BlurBackground, SeekBar } from '../components/PlayerChrome';
-import { Cover, IconButton, SongMenu, art } from '../components/SongRow';
+import { Cover, IconButton, MenuItem, SongMenu, art } from '../components/SongRow';
 
 export default function Player() {
-  const { current, queue, status, toggle, next, prev, seekBy, skipTo } = usePlayer();
+  const { current, queue, status, toggle, next, prev, seekBy, skipTo, shuffle, toggleShuffle, repeat, cycleRepeat, sleep, setSleep } = usePlayer();
   const library = useLibrary();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [downloading, setDownloading] = useState(false);
-  const [panel, setPanel] = useState(null); // 'queue' | 'menu'
+  const [panel, setPanel] = useState(null); // 'queue' | 'menu' | 'sleep'
   if (!current) return null;
   const size = width - 48;
   const liked = library.isLiked(current.id);
@@ -70,6 +70,22 @@ export default function Player() {
           <IconButton name="play-forward" label="Adelantar 10 segundos" size={26} onPress={() => seekBy(10)} />
         </View>
 
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+          <IconButton name="shuffle" label={shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio'} size={24}
+            color={shuffle ? C.accent : C.dim} onPress={toggleShuffle} />
+          <Pressable onPress={() => setPanel('sleep')} accessibilityRole="button" accessibilityLabel="Temporizador de apagado"
+            style={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 }}>
+            <Ionicons name="moon-outline" size={20} color={sleep ? C.accent : C.dim} />
+            {sleep ? <T size={13} color={C.accent}>{sleep === 'end' ? 'Al terminar' : `${Math.max(1, Math.ceil((sleep - Date.now()) / 60000))} min`}</T> : null}
+          </Pressable>
+          <Pressable onPress={cycleRepeat} accessibilityRole="button" hitSlop={6}
+            accessibilityLabel={{ none: 'Repetir: desactivado', all: 'Repetir: toda la lista', single: 'Repetir: esta canción' }[repeat]}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="repeat" size={24} color={repeat === 'none' ? C.dim : C.accent} />
+            {repeat === 'single' && <T w="bold" size={10} color={C.accent} style={{ position: 'absolute', top: 6, right: 6 }}>1</T>}
+          </Pressable>
+        </View>
+
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: 'row' }}>
           <BottomTab label="A continuación" onPress={() => setPanel('queue')} />
@@ -77,6 +93,17 @@ export default function Player() {
           <BottomTab label="Añadir a lista" onPress={() => setPanel('menu')} />
         </View>
         <SongMenu song={current} visible={panel === 'menu'} onClose={() => setPanel(null)} />
+        <Modal visible={panel === 'sleep'} transparent animationType="slide" onRequestClose={() => setPanel(null)}>
+          <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' }} onPress={() => setPanel(null)} accessibilityLabel="Cerrar" />
+          <View style={{ backgroundColor: C.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 36, gap: 4 }}>
+            <T w="bold" size={18}>Pausar la música</T>
+            {[15, 30, 45, 60].map(m => (
+              <MenuItem key={m} icon="time-outline" label={`En ${m} minutos`} onPress={() => { setSleep(Date.now() + m * 60000); setPanel(null); }} />
+            ))}
+            <MenuItem icon="musical-note-outline" label="Al terminar esta canción" onPress={() => { setSleep('end'); setPanel(null); }} />
+            {sleep ? <MenuItem icon="close-circle-outline" label="Desactivar temporizador" onPress={() => { setSleep(null); setPanel(null); }} /> : null}
+          </View>
+        </Modal>
         <Modal visible={panel === 'queue'} transparent animationType="slide" onRequestClose={() => setPanel(null)}>
           <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' }} onPress={() => setPanel(null)} accessibilityLabel="Cerrar" />
           <View style={{ maxHeight: '60%', backgroundColor: C.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 16, paddingBottom: 32 }}>
