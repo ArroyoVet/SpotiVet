@@ -82,7 +82,7 @@ export function SongMenu({ song, visible, onClose, onRemove }) {
   );
 }
 
-function MenuItem({ icon, label, onPress }) {
+export function MenuItem({ icon, label, onPress }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 48 }}>
       <Ionicons name={icon} size={22} color={C.text} />
