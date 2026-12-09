@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +14,19 @@ export default function Letra() {
   const insets = useSafeAreaInsets();
   const list = useRef(null);
   const lines = parseLrc(current?.lyrics);
-  const idx = currentLine(lines, status.currentTime);
+  const offset = current?.lyricsOffset || 0; // segundos que el video va retrasado respecto a la letra
+  const idx = currentLine(lines, status.currentTime - offset);
+  // Si el usuario desplaza la letra, se deja de seguir y vuelve sola 3 s después de soltar.
+  const [following, setFollowing] = useState(true);
+  const resume = useRef(null);
+  const pause = () => { clearTimeout(resume.current); setFollowing(false); };
+  const resumeSoon = () => { clearTimeout(resume.current); resume.current = setTimeout(() => setFollowing(true), 3000); };
+  useEffect(() => () => clearTimeout(resume.current), []);
 
   // La línea que suena queda centrada.
   useEffect(() => {
-    if (idx >= 0) list.current?.scrollToIndex({ index: idx, viewPosition: 0.5, animated: true });
-  }, [idx]);
+    if (following && idx >= 0) list.current?.scrollToIndex({ index: idx, viewPosition: 0.5, animated: true });
+  }, [idx, following]);
 
   if (!current) return null;
   return (
@@ -39,9 +46,10 @@ export default function Letra() {
           : lines.length ? (
             <FlatList ref={list} data={lines} keyExtractor={(_, i) => String(i)} style={{ flex: 1 }}
               contentContainerStyle={{ paddingVertical: 200 }} showsVerticalScrollIndicator={false}
+              onScrollBeginDrag={pause} onScrollEndDrag={resumeSoon} onMomentumScrollEnd={resumeSoon}
               onScrollToIndexFailed={({ index }) => setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 0.5 }), 100)}
               renderItem={({ item, index }) => (
-                <Pressable onPress={() => seekTo(item.time)} accessibilityRole="button" accessibilityHint="Salta a esta parte de la canción" style={{ paddingVertical: 9 }}>
+                <Pressable onPress={() => { setFollowing(true); seekTo(item.time + offset); }} accessibilityRole="button" accessibilityHint="Salta a esta parte de la canción" style={{ paddingVertical: 9 }}>
                   <T w="bold" size={index === idx ? 30 : 24}
                     color={index === idx ? '#FFFFFF' : index < idx ? 'rgba(242,242,242,0.45)' : 'rgba(242,242,242,0.7)'}
                     style={{ lineHeight: index === idx ? 36 : 30, letterSpacing: -0.3 }}>

@@ -12,7 +12,12 @@ export default function Inicio() {
   const { playQueue } = usePlayer();
   const [mood, setMood] = useState(null);
   const all = Object.values(lib.songs);
-  const recent = songsByIds(lib, lib.recent).slice(0, 6);
+  // Una entrada por canción aunque se haya escuchado desde videos distintos.
+  const seen = new Set();
+  const recent = songsByIds(lib, lib.recent).filter(s => {
+    const key = `${s.officialTitle || s.title}|${s.officialArtist || s.artist}`.toLowerCase();
+    return !seen.has(key) && seen.add(key);
+  }).slice(0, 6);
   // Sin mood elegido, se muestra el primero que tenga canciones.
   const shown = mood || MOODS.find(m => all.some(s => s.mood === m));
   const moodSongs = all.filter(s => s.mood === shown);

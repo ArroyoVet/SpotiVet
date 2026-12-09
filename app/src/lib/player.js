@@ -30,12 +30,12 @@ export function PlayerProvider({ children }) {
     else { playlist.setActiveForLockScreen(true, meta, LOCK_OPTIONS); lockActive.current = true; }
     (async () => {
       let extra = { title: s.title, artist: s.artist, thumbnail: s.thumbnail };
-      if (!s.cover || s.lyrics === undefined) {
+      if (!s.cover || s.lyricsOffset === undefined) {
         const cover = await getJson(`/cover?${q(s.title, s.artist)}`);
         // El nombre oficial (iTunes) encuentra mejor la letra y las etiquetas que el título de YouTube.
         const name = cover ? [cover.title, cover.artist] : [s.title, s.artist];
-        const lyr = await getJson(`/lyrics?${q(...name)}`);
-        extra = { ...extra, cover: cover?.cover || s.thumbnail, officialTitle: name[0], officialArtist: name[1], lyrics: lyr?.lyrics || '' };
+        const lyr = await getJson(`/lyrics?${q(...name)}&id=${s.id}`);
+        extra = { ...extra, cover: cover?.cover || s.thumbnail, officialTitle: name[0], officialArtist: name[1], lyrics: lyr?.lyrics || '', lyricsOffset: lyr?.offset || 0 };
         library.saveSong(s.id, extra);
         if (cover?.cover) playlist.updateLockScreenMetadata({ ...meta, artworkUrl: cover.cover });
       }
